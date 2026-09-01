@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { guests } from "@/lib/guests";
@@ -47,11 +46,8 @@ useEffect(() => {
   const audioRef =
     useRef<HTMLAudioElement | null>(null);
 
-  // The song should begin at exactly 00:22 after the seal is tapped.
-  const MUSIC_START_TIME = 22;
-
-  // Keeps track of whether the MP3 metadata is still loading.
-  const musicStartPendingRef = useRef(false);
+  // The song should begin at exactly 00:11 after the seal is tapped.
+  const MUSIC_START_TIME = 11;
 
   const [isMusicPlaying, setIsMusicPlaying] =
     useState(false);
@@ -143,38 +139,88 @@ useEffect(() => {
 
     if (audio) {
       /*
-        IMPORTANT: this function runs directly from the wax-seal tap.
-        Never await metadata before calling play(), otherwise mobile
-        browsers may reject playback because the user gesture is lost.
+        Mobile browsers require playback to be initiated by the
+        user's gesture. This function is called directly by the
+        wax-seal click, so play() is called immediately.
+
+        If metadata is already available, seek to 22 seconds first.
+        If it is not available yet, play the file muted. Once the
+        browser has loaded metadata, seek to 22 seconds and unmute.
+        This prevents the beginning of the song from being heard.
       */
-      musicStartPendingRef.current = true;
-      audio.muted = true;
+      audio.pause();
       audio.volume = 1;
 
-      const canSeekNow =
-        audio.readyState >= 1 &&
-        Number.isFinite(audio.duration) &&
-        audio.duration > MUSIC_START_TIME;
+      const seekToStart = () => {
+        if (
+          Number.isFinite(audio.duration) &&
+          audio.duration > MUSIC_START_TIME
+        ) {
+          try {
+            audio.currentTime = MUSIC_START_TIME;
+            audio.muted = false;
+            return true;
+          } catch {
+            return false;
+          }
+        }
+        return false;
+      };
 
-      if (canSeekNow) {
-        try {
-          audio.currentTime = MUSIC_START_TIME;
-          musicStartPendingRef.current = false;
+      const metadataAlreadyAvailable = seekToStart();
+
+      if (!metadataAlreadyAvailable) {
+        audio.muted = true;
+
+        const handleMetadata = () => {
+          audio.removeEventListener(
+            "loadedmetadata",
+            handleMetadata
+          );
+
+          try {
+            if (
+              Number.isFinite(audio.duration) &&
+              audio.duration > MUSIC_START_TIME
+            ) {
+              audio.currentTime = MUSIC_START_TIME;
+            }
+          } catch {
+            // The browser may need another media event before seeking.
+          }
+
           audio.muted = false;
-        } catch (error) {
-          console.error("Could not seek wedding music:", error);
+          audio.volume = 1;
+        };
+
+        audio.addEventListener(
+          "loadedmetadata",
+          handleMetadata,
+          { once: true }
+        );
+
+        // Force the browser to load the MP3 if necessary.
+        if (audio.readyState === 0) {
+          audio.load();
         }
       }
 
-      // play() is intentionally called immediately from the click/tap.
-      audio.play().then(() => {
-        setIsMusicPlaying(true);
-      }).catch((error) => {
-        console.error("Wedding music playback failed:", error);
-        audio.muted = false;
-        musicStartPendingRef.current = false;
-        setIsMusicPlaying(false);
-      });
+      /*
+        IMPORTANT: do not await anything before this call.
+        It must remain inside the original user tap/click.
+      */
+      audio.play()
+        .then(() => {
+          setIsMusicPlaying(true);
+        })
+        .catch((error) => {
+          console.error(
+            "Wedding music playback failed:",
+            error
+          );
+          audio.muted = false;
+          setIsMusicPlaying(false);
+        });
     }
 
     window.setTimeout(() => {
@@ -197,27 +243,30 @@ useEffect(() => {
 
     if (audio.paused) {
       if (audio.currentTime < 0.5) {
-        const canSeekNow =
-          audio.readyState >= 1 &&
-          Number.isFinite(audio.duration) &&
-          audio.duration > MUSIC_START_TIME;
-
-        if (canSeekNow) {
-          try {
+        try {
+          if (
+            Number.isFinite(audio.duration) &&
+            audio.duration > MUSIC_START_TIME
+          ) {
             audio.currentTime = MUSIC_START_TIME;
-          } catch (error) {
-            console.error("Could not seek wedding music:", error);
           }
+        } catch {
+          // Ignore browser-specific seek timing issues.
         }
       }
 
       audio.muted = false;
-      audio.play().then(() => {
-        setIsMusicPlaying(true);
-      }).catch((error) => {
-        console.error("Music could not play:", error);
-        setIsMusicPlaying(false);
-      });
+      audio.volume = 1;
+
+      audio.play()
+        .then(() => setIsMusicPlaying(true))
+        .catch((error) => {
+          console.error(
+            "Music could not play:",
+            error
+          );
+          setIsMusicPlaying(false);
+        });
     } else {
       audio.pause();
       setIsMusicPlaying(false);
@@ -236,32 +285,17 @@ useEffect(() => {
 
       <audio
         ref={audioRef}
-        src="/music/wedding-song.mp3"
+        src="/music/wedding-song2.mp3"
         preload="auto"
         playsInline
-        onLoadedMetadata={(event) => {
-          const audio = event.currentTarget;
-
-          if (!musicStartPendingRef.current) return;
-
-          if (Number.isFinite(audio.duration) && audio.duration > MUSIC_START_TIME) {
-            try {
-              audio.currentTime = MUSIC_START_TIME;
-              audio.muted = false;
-              musicStartPendingRef.current = false;
-            } catch (error) {
-              console.error("Could not seek wedding music:", error);
-            }
-          }
-        }}
         onPlay={() => setIsMusicPlaying(true)}
         onPause={() => setIsMusicPlaying(false)}
-        onEnded={() => {
-          musicStartPendingRef.current = false;
-          setIsMusicPlaying(false);
-        }}
+        onEnded={() => setIsMusicPlaying(false)}
         onError={(event) => {
-          console.error("Wedding music failed to load:", event.currentTarget.error);
+          console.error(
+            "Wedding music failed to load:",
+            event.currentTarget.error
+          );
           setIsMusicPlaying(false);
         }}
       />
@@ -483,12 +517,10 @@ useEffect(() => {
               className="relative block h-12 w-12"
               aria-label="Isaiah and Theresa"
             >
-              <Image
+              <img
                 src="/images/LogoSeal.png"
                 alt="Isaiah and Theresa wedding logo"
-                fill
-                className="object-contain"
-                priority
+                className="absolute inset-0 h-full w-full object-contain"
               />
             </a>
 
@@ -577,13 +609,11 @@ useEffect(() => {
 
           <div className="absolute inset-0">
 
-            <Image
+            <img
               src="/images/Cover.jpg"
               alt="Isaiah and Theresa"
-              fill
-              priority
-              sizes="100vw"
-              className="hero-cover"
+              className="absolute inset-0 h-full w-full object-cover hero-cover"
+              fetchPriority="high"
             />
 
             <div className="absolute inset-0 bg-[#F8F5EF]/60" />
@@ -1260,11 +1290,9 @@ useEffect(() => {
 
             <div className="relative mx-auto mt-12 overflow-hidden bg-[#F8F5EF] shadow-sm">
 
-              <Image
+              <img
                 src="/images/DressCode.png"
                 alt="Wedding guest semi-formal color palette"
-                width={1536}
-                height={1024}
                 className="h-auto w-full"
               />
 
@@ -1317,11 +1345,10 @@ useEffect(() => {
 
             <div className="relative mx-auto h-24 w-24">
 
-              <Image
+              <img
                 src="/images/LogoSeal.png"
                 alt="Isaiah and Theresa"
-                fill
-                className="object-contain"
+                className="absolute inset-0 h-full w-full object-contain"
               />
 
             </div>
@@ -1366,9 +1393,18 @@ useEffect(() => {
           scroll-behavior: smooth;
         }
 
+        html,
         body {
           margin: 0;
+          padding: 0;
+          width: 100%;
+          min-height: 100%;
+          overflow-x: hidden;
           background: #F8F5EF;
+        }
+
+        img {
+          max-width: 100%;
         }
 
         /* =====================================================
@@ -2549,7 +2585,7 @@ useEffect(() => {
         }
 
         .story-native-image {
-          display: block;
+          display: block !important;
           width: 100%;
           height: 100%;
           object-fit: cover;
