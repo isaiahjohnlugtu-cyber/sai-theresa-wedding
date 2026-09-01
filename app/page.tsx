@@ -1,20 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "next/navigation";
-import { guests } from "@/lib/guests";
 
 export default function Home() {
-  const params = useParams();
-
-  const code = String(params.code || "").toUpperCase();
-
-  const guest = guests.find(
-    (item) => item.code === code
-  );
-
-  const guestName =
-    guest?.name || "Our Dear Guest";
+  const guestName = "Our Dear Guest";
 
   /* =========================================================
      ENVELOPE STATES
@@ -37,7 +26,7 @@ useEffect(() => {
   setIsOpening(false);
   setShowEnvelope(true);
   setCardOut(false);
-}, [code]);
+}, []);
 
   /* =========================================================
      MUSIC
@@ -85,23 +74,8 @@ useEffect(() => {
     };
   };
 
-  /*
-    IMPORTANT:
-    Do not calculate Date.now() during the initial render.
-
-    The server renders first, then the browser hydrates that HTML.
-    If the two renders happen a second apart, the countdown value
-    can differ and React reports a hydration mismatch.
-
-    We therefore render the same zero state on server and client,
-    then start the real countdown inside useEffect.
-  */
-  const [timeLeft, setTimeLeft] = useState({
-    days: 0,
-    hours: 0,
-    minutes: 0,
-    seconds: 0,
-  });
+  const [timeLeft, setTimeLeft] =
+    useState(getTimeLeft);
 
   useEffect(() => {
     const updateCountdown = () => {
@@ -122,22 +96,18 @@ useEffect(() => {
   /* =========================================================
      LOCK BODY SCROLL ONLY BEFORE THE ENVELOPE IS OPENED
 
-     As soon as the guest taps the wax seal, scrolling is released
-     immediately. The envelope animation can continue while the
-     guest starts scrolling the invitation.
+     Scrolling is released immediately after the wax seal is tapped.
   ========================================================= */
 
   useEffect(() => {
     const shouldLockScroll =
       showEnvelope && !isOpening;
 
-    if (shouldLockScroll) {
-      document.body.style.overflow = "hidden";
-      document.documentElement.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-      document.documentElement.style.overflow = "";
-    }
+    document.body.style.overflow =
+      shouldLockScroll ? "hidden" : "";
+
+    document.documentElement.style.overflow =
+      shouldLockScroll ? "hidden" : "";
 
     return () => {
       document.body.style.overflow = "";
@@ -146,160 +116,108 @@ useEffect(() => {
   }, [showEnvelope, isOpening]);
 
   /* =========================================================
-     OPEN ENVELOPE + MUSIC
-
+     OPEN ENVELOPE
+     
      IMPORTANT:
-     The wax-seal tap is the user gesture that starts the song.
-
-     We never wait for audio metadata before calling play().
-     On fast devices, metadata may already be available and we
-     seek to 00:22 before playing.
-
-     On slower devices, we start the audio muted immediately
-     from the tap. When metadata becomes available, we seek to
-     exactly 00:22 and unmute. This avoids browser autoplay
-     rejection while preventing the beginning of the song from
-     being heard.
+     MUSIC STARTS AT EXACTLY 00:22
   ========================================================= */
-
-  const startWeddingMusic = () => {
-    const audio = audioRef.current;
-
-    if (!audio) {
-      return;
-    }
-
-    const START = MUSIC_START_TIME;
-
-    const canSeekNow =
-      audio.readyState >= 1 &&
-      Number.isFinite(audio.duration) &&
-      audio.duration > START;
-
-    try {
-      /*
-        Stop any previous playback first.
-      */
-      audio.pause();
-
-      /*
-        When the browser already knows the duration, seek before
-        playing so the first audible frame is at 00:22.
-      */
-      if (canSeekNow) {
-        audio.muted = false;
-        audio.volume = 1;
-        audio.currentTime = START;
-      } else {
-        /*
-          Metadata isn't ready yet.
-
-          Start muted immediately so this play() call remains
-          directly connected to the user's tap.
-        */
-        audio.muted = true;
-        audio.volume = 0;
-
-        const seekWhenReady = () => {
-          const currentAudio = audioRef.current;
-
-          if (!currentAudio) return;
-
-          const hasDuration =
-            Number.isFinite(currentAudio.duration) &&
-            currentAudio.duration > START;
-
-          if (!hasDuration) return;
-
-          try {
-            currentAudio.currentTime = START;
-          } catch {
-            return;
-          }
-
-          currentAudio.muted = false;
-          currentAudio.volume = 1;
-
-          currentAudio.removeEventListener(
-            "loadedmetadata",
-            seekWhenReady
-          );
-
-          currentAudio.removeEventListener(
-            "canplay",
-            seekWhenReady
-          );
-        };
-
-        audio.addEventListener(
-          "loadedmetadata",
-          seekWhenReady
-        );
-
-        audio.addEventListener(
-          "canplay",
-          seekWhenReady
-        );
-      }
-
-      /*
-        IMPORTANT:
-        play() is called synchronously from the wax-seal tap.
-        Do not put an await before this call.
-      */
-      const playPromise = audio.play();
-
-      if (playPromise !== undefined) {
-        playPromise
-          .then(() => {
-            setIsMusicPlaying(true);
-          })
-          .catch((error) => {
-            console.error(
-              "Wedding music playback failed:",
-              error
-            );
-
-            /*
-              Give the guest one clear recovery path:
-              the music button in the navigation can try again.
-            */
-            audio.muted = false;
-            audio.volume = 1;
-            setIsMusicPlaying(false);
-          });
-      } else {
-        setIsMusicPlaying(true);
-      }
-    } catch (error) {
-      console.error(
-        "Wedding music setup failed:",
-        error
-      );
-
-      audio.muted = false;
-      audio.volume = 1;
-      setIsMusicPlaying(false);
-    }
-  };
 
   const openEnvelope = () => {
     if (isOpening) return;
 
-    /*
-      Start music FIRST, directly from the user's tap.
-    */
-    startWeddingMusic();
+    setIsOpening(true);
 
-    /*
-      Release scrolling immediately after the wax-seal tap.
-      The envelope stays visible and continues its animation,
-      but the guest can already scroll the invitation underneath.
-    */
+    // Release scrolling immediately after the wax-seal tap.
     document.body.style.overflow = "";
     document.documentElement.style.overflow = "";
 
-    setIsOpening(true);
+    const audio = audioRef.current;
+
+    if (audio) {
+      /*
+        Mobile browsers require playback to be initiated by the
+        user's gesture. This function is called directly by the
+        wax-seal click, so play() is called immediately.
+
+        If metadata is already available, seek to 22 seconds first.
+        If it is not available yet, play the file muted. Once the
+        browser has loaded metadata, seek to 22 seconds and unmute.
+        This prevents the beginning of the song from being heard.
+      */
+      audio.pause();
+      audio.volume = 1;
+
+      const seekToStart = () => {
+        if (
+          Number.isFinite(audio.duration) &&
+          audio.duration > MUSIC_START_TIME
+        ) {
+          try {
+            audio.currentTime = MUSIC_START_TIME;
+            audio.muted = false;
+            return true;
+          } catch {
+            return false;
+          }
+        }
+        return false;
+      };
+
+      const metadataAlreadyAvailable = seekToStart();
+
+      if (!metadataAlreadyAvailable) {
+        audio.muted = true;
+
+        const handleMetadata = () => {
+          audio.removeEventListener(
+            "loadedmetadata",
+            handleMetadata
+          );
+
+          try {
+            if (
+              Number.isFinite(audio.duration) &&
+              audio.duration > MUSIC_START_TIME
+            ) {
+              audio.currentTime = MUSIC_START_TIME;
+            }
+          } catch {
+            // The browser may need another media event before seeking.
+          }
+
+          audio.muted = false;
+          audio.volume = 1;
+        };
+
+        audio.addEventListener(
+          "loadedmetadata",
+          handleMetadata,
+          { once: true }
+        );
+
+        // Force the browser to load the MP3 if necessary.
+        if (audio.readyState === 0) {
+          audio.load();
+        }
+      }
+
+      /*
+        IMPORTANT: do not await anything before this call.
+        It must remain inside the original user tap/click.
+      */
+      audio.play()
+        .then(() => {
+          setIsMusicPlaying(true);
+        })
+        .catch((error) => {
+          console.error(
+            "Wedding music playback failed:",
+            error
+          );
+          audio.muted = false;
+          setIsMusicPlaying(false);
+        });
+    }
 
     window.setTimeout(() => {
       setCardOut(true);
@@ -320,39 +238,31 @@ useEffect(() => {
     if (!audio) return;
 
     if (audio.paused) {
-      try {
-        /*
-          If playback has not started yet, begin at 00:22.
-        */
-        if (
-          audio.currentTime < 0.5 &&
-          Number.isFinite(audio.duration) &&
-          audio.duration > MUSIC_START_TIME
-        ) {
-          audio.currentTime = MUSIC_START_TIME;
+      if (audio.currentTime < 0.5) {
+        try {
+          if (
+            Number.isFinite(audio.duration) &&
+            audio.duration > MUSIC_START_TIME
+          ) {
+            audio.currentTime = MUSIC_START_TIME;
+          }
+        } catch {
+          // Ignore browser-specific seek timing issues.
         }
-
-        audio.muted = false;
-        audio.volume = 1;
-
-        audio.play()
-          .then(() => {
-            setIsMusicPlaying(true);
-          })
-          .catch((error) => {
-            console.error(
-              "Music could not play:",
-              error
-            );
-            setIsMusicPlaying(false);
-          });
-      } catch (error) {
-        console.error(
-          "Music toggle failed:",
-          error
-        );
-        setIsMusicPlaying(false);
       }
+
+      audio.muted = false;
+      audio.volume = 1;
+
+      audio.play()
+        .then(() => setIsMusicPlaying(true))
+        .catch((error) => {
+          console.error(
+            "Music could not play:",
+            error
+          );
+          setIsMusicPlaying(false);
+        });
     } else {
       audio.pause();
       setIsMusicPlaying(false);
@@ -374,21 +284,6 @@ useEffect(() => {
         src="/music/wedding-song2.mp3"
         preload="auto"
         playsInline
-        onLoadedMetadata={(event) => {
-          const audio = event.currentTarget;
-
-          if (
-            audio.currentTime === 0 &&
-            Number.isFinite(audio.duration) &&
-            audio.duration > MUSIC_START_TIME
-          ) {
-            /*
-              Do not change playback here.
-              This only prepares the media element for a fast,
-              exact 00:22 seek when the guest taps the seal.
-            */
-          }
-        }}
         onPlay={() => setIsMusicPlaying(true)}
         onPause={() => setIsMusicPlaying(false)}
         onEnded={() => setIsMusicPlaying(false)}
@@ -502,10 +397,10 @@ useEffect(() => {
                 <p className="card-place">
                   Mairie de Nice, France
                 </p>
+                
 
               </div>
             </div>
-
             {/* =================================================
                 ENVELOPE
             ================================================== */}
@@ -838,7 +733,7 @@ useEffect(() => {
             <div className="mx-auto mt-7 h-px w-12 bg-[#B9A88C]" />
 
             <p className="mt-8 font-serif text-xl italic text-[#65745A] md:text-2xl">
-              Dear
+              To
             </p>
 
             <h2 className="guest-name mt-2 font-serif text-4xl md:text-6xl">
@@ -998,8 +893,7 @@ useEffect(() => {
                     src="/images/Picture1.jpg"
                     alt="Isaiah and Theresa"
                     className="story-image story-native-image"
-                    loading="eager"
-                    decoding="async"
+                    loading="lazy"
                   />
 
                 </div>
@@ -1033,8 +927,7 @@ useEffect(() => {
                     src="/images/Picture2.jpg"
                     alt="Isaiah and Theresa"
                     className="story-image story-bw story-native-image"
-                    loading="eager"
-                    decoding="async"
+                    loading="lazy"
                   />
 
                 </div>
@@ -1087,8 +980,7 @@ useEffect(() => {
                     src="/images/Picture3.jpg"
                     alt="Isaiah and Theresa"
                     className="story-image story-native-image"
-                    loading="eager"
-                    decoding="async"
+                    loading="lazy"
                   />
 
                 </div>
@@ -1122,8 +1014,7 @@ useEffect(() => {
                     src="/images/Picture4.jpg"
                     alt="Isaiah and Theresa"
                     className="story-image story-native-image"
-                    loading="eager"
-                    decoding="async"
+                    loading="lazy"
                   />
 
                 </div>
@@ -1157,8 +1048,7 @@ useEffect(() => {
                     src="/images/Picture5.jpg"
                     alt="Isaiah and Theresa"
                     className="story-image story-native-image"
-                    loading="eager"
-                    decoding="async"
+                    loading="lazy"
                   />
 
                 </div>
@@ -1192,8 +1082,7 @@ useEffect(() => {
                     src="/images/Picture6.jpg"
                     alt="Isaiah and Theresa"
                     className="story-image story-bw story-native-image"
-                    loading="eager"
-                    decoding="async"
+                    loading="lazy"
                   />
 
                 </div>
@@ -1227,8 +1116,7 @@ useEffect(() => {
                     src="/images/Picture7.jpg"
                     alt="Isaiah and Theresa"
                     className="story-image story-native-image"
-                    loading="eager"
-                    decoding="async"
+                    loading="lazy"
                   />
 
                 </div>
@@ -1335,16 +1223,6 @@ useEffect(() => {
 
                 </div>
 
-                <div className="mt-8 border-t border-[#DDD7CB] pt-7">
-
-                  <p className="text-xs leading-6 text-[#4F5748]">
-                    Following the ceremony, we invite you
-                    to join us at the reception venue as we
-                    continue the celebration together.
-                  </p>
-
-                </div>
-
                 <div className="mt-8 flex items-center justify-center gap-3">
 
                   <span className="h-px w-8 bg-[#B9A88C]" />
@@ -1414,6 +1292,24 @@ useEffect(() => {
               Formal gowns and tuxedos are not required.
             </p>
 
+            <div className="gift-note-section mt-16 border-t border-[#D8CCB8] pt-12 text-center">
+              <p className="gift-note-label">
+                A Note for Our Guests
+              </p>
+
+              <p className="gift-note-title mt-4">
+                Your presence is our greatest gift.
+              </p>
+
+              <div className="gift-note-divider mx-auto mt-5" />
+
+              <p className="gift-note-text mx-auto mt-6 max-w-2xl">
+                Your love and presence on our special day mean the world to us.
+                Should you wish to bless us with a gift, a monetary gift would be
+                greatly appreciated.
+              </p>
+            </div>
+
           </div>
 
         </section>
@@ -1422,26 +1318,30 @@ useEffect(() => {
             FINAL MESSAGE
         ==================================================== */}
 
-        <section className="final-message-section px-6 py-14 md:py-20">
+        <section className="final-message-section px-6 py-20 md:px-8 md:py-28">
 
-  <div className="mx-auto max-w-3xl text-center">
+          <div className="final-message-inner mx-auto max-w-3xl text-center">
 
-    <h2 className="font-serif text-4xl italic text-[#65745A] md:text-5xl">
-      We can't wait to celebrate
-      this beautiful day with you.
-    </h2>
+            <div className="final-message-ornament mx-auto mt-6">
+              <span />
+              <b>✦</b>
+              <span />
+            </div>
 
-    <div className="mx-auto mt-7 h-px w-12 bg-[#B9A88C]" />
+            <h2 className="final-message-title mx-auto mt-8 max-w-3xl">
+              We can't wait to celebrate
+              <br className="hidden sm:block" />
+              this beautiful day with you.
+            </h2>
 
-    <p className="mx-auto mt-7 max-w-xl text-sm leading-8 text-[#4F5748]">
-      Thank you for being part of our journey
-      and for sharing in the joy of this very
-      special chapter of our lives.
-    </p>
+            <p className="final-message-text mx-auto mt-8 max-w-xl">
+              Thank you for being part of our journey and for sharing in the joy
+              of this very special chapter of our lives.
+            </p>
 
-  </div>
+          </div>
 
-</section>
+        </section>
 
         {/* ===================================================
             FOOTER
@@ -2124,6 +2024,116 @@ useEffect(() => {
           text-transform: uppercase;
 
           color: #4f5748;
+        }
+        /* =====================================================
+           ELEGANT GUEST NOTE
+        ====================================================== */
+
+        .gift-note-section {
+          width: 100%;
+        }
+
+        .gift-note-label,
+        .final-message-label {
+          margin: 0;
+
+          font-family: Arial, Helvetica, sans-serif;
+          font-size: 10px;
+          line-height: 1.5;
+          font-weight: 500;
+          letter-spacing: 3.5px;
+          text-transform: uppercase;
+
+          color: #9a896b;
+        }
+
+        .gift-note-title {
+          margin: 0;
+
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 22px;
+          line-height: 1.45;
+          font-weight: 400;
+          letter-spacing: 0.2px;
+
+          color: #65745a;
+        }
+
+        .gift-note-divider {
+          width: 34px;
+          height: 1px;
+          background: #b9a88c;
+        }
+
+        .gift-note-text {
+          margin: 0 auto;
+
+          font-family: Arial, Helvetica, sans-serif;
+          font-size: 12px;
+          line-height: 1.9;
+          font-weight: 400;
+          letter-spacing: 0.15px;
+
+          color: #5f6959;
+        }
+
+        /* =====================================================
+           ELEGANT FINAL MESSAGE
+        ====================================================== */
+
+        .final-message-section {
+          background: #f8f5ef;
+          border-top: 1px solid #e1d8ca;
+        }
+
+        .final-message-inner {
+          position: relative;
+        }
+
+        .final-message-ornament {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          width: 100%;
+        }
+
+        .final-message-ornament span {
+          display: block;
+          width: 38px;
+          height: 1px;
+          background: #c4b59d;
+        }
+
+        .final-message-ornament b {
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 10px;
+          font-weight: 400;
+          color: #b9a88c;
+        }
+
+        .final-message-title {
+          margin: 0 auto;
+
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: clamp(34px, 4.2vw, 58px);
+          line-height: 1.13;
+          font-weight: 400;
+          letter-spacing: -0.5px;
+
+          color: #65745a;
+        }
+
+        .final-message-text {
+          margin: 0 auto;
+
+          font-family: Arial, Helvetica, sans-serif;
+          font-size: 13px;
+          line-height: 2;
+          font-weight: 400;
+          letter-spacing: 0.15px;
+
+          color: #5f6959;
         }
 
         /* =====================================================

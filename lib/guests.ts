@@ -28,4 +28,9 @@ export const guests: Guest[] = [
   code: "MELIN26",
   name: "Ninang Melin Salas & Family",
 },
+
+{
+  code: "PISANI26",
+  name: "Mme. & M. Pisani",
+},
 ];

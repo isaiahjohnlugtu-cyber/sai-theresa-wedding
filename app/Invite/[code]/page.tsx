@@ -105,23 +105,26 @@ useEffect(() => {
   }, []);
 
   /* =========================================================
-     LOCK BODY SCROLL WHILE ENVELOPE IS OPEN
+     LOCK BODY SCROLL ONLY BEFORE THE ENVELOPE IS OPENED
+
+     Scrolling is released immediately after the wax seal is tapped.
   ========================================================= */
 
   useEffect(() => {
-    if (showEnvelope) {
-      document.body.style.overflow =
-        "hidden";
-    } else {
-      document.body.style.overflow =
-        "";
-    }
+    const shouldLockScroll =
+      showEnvelope && !isOpening;
+
+    document.body.style.overflow =
+      shouldLockScroll ? "hidden" : "";
+
+    document.documentElement.style.overflow =
+      shouldLockScroll ? "hidden" : "";
 
     return () => {
-      document.body.style.overflow =
-        "";
+      document.body.style.overflow = "";
+      document.documentElement.style.overflow = "";
     };
-  }, [showEnvelope]);
+  }, [showEnvelope, isOpening]);
 
   /* =========================================================
      OPEN ENVELOPE
@@ -134,6 +137,10 @@ useEffect(() => {
     if (isOpening) return;
 
     setIsOpening(true);
+
+    // Release scrolling immediately after the wax-seal tap.
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "";
 
     const audio = audioRef.current;
 
@@ -401,10 +408,10 @@ useEffect(() => {
                 <p className="card-place">
                   Mairie de Nice, France
                 </p>
+                
 
               </div>
             </div>
-
             {/* =================================================
                 ENVELOPE
             ================================================== */}
@@ -1227,16 +1234,6 @@ useEffect(() => {
 
                 </div>
 
-                <div className="mt-8 border-t border-[#DDD7CB] pt-7">
-
-                  <p className="text-xs leading-6 text-[#4F5748]">
-                    Following the ceremony, we invite you
-                    to join us at the reception venue as we
-                    continue the celebration together.
-                  </p>
-
-                </div>
-
                 <div className="mt-8 flex items-center justify-center gap-3">
 
                   <span className="h-px w-8 bg-[#B9A88C]" />
@@ -1306,6 +1303,24 @@ useEffect(() => {
               Formal gowns and tuxedos are not required.
             </p>
 
+            <div className="gift-note-section mt-16 border-t border-[#D8CCB8] pt-12 text-center">
+              <p className="gift-note-label">
+                A Note for Our Guests
+              </p>
+
+              <p className="gift-note-title mt-4">
+                Your presence is our greatest gift.
+              </p>
+
+              <div className="gift-note-divider mx-auto mt-5" />
+
+              <p className="gift-note-text mx-auto mt-6 max-w-2xl">
+                Your love and presence on our special day mean the world to us.
+                Should you wish to bless us with a gift, a monetary gift would be
+                greatly appreciated.
+              </p>
+            </div>
+
           </div>
 
         </section>
@@ -1314,26 +1329,30 @@ useEffect(() => {
             FINAL MESSAGE
         ==================================================== */}
 
-        <section className="final-message-section px-6 py-14 md:py-20">
+        <section className="final-message-section px-6 py-20 md:px-8 md:py-28">
 
-  <div className="mx-auto max-w-3xl text-center">
+          <div className="final-message-inner mx-auto max-w-3xl text-center">
 
-    <h2 className="font-serif text-4xl italic text-[#65745A] md:text-5xl">
-      We can't wait to celebrate
-      this beautiful day with you.
-    </h2>
+            <div className="final-message-ornament mx-auto mt-6">
+              <span />
+              <b>✦</b>
+              <span />
+            </div>
 
-    <div className="mx-auto mt-7 h-px w-12 bg-[#B9A88C]" />
+            <h2 className="final-message-title mx-auto mt-8 max-w-3xl">
+              We can't wait to celebrate
+              <br className="hidden sm:block" />
+              this beautiful day with you.
+            </h2>
 
-    <p className="mx-auto mt-7 max-w-xl text-sm leading-8 text-[#4F5748]">
-      Thank you for being part of our journey
-      and for sharing in the joy of this very
-      special chapter of our lives.
-    </p>
+            <p className="final-message-text mx-auto mt-8 max-w-xl">
+              Thank you for being part of our journey and for sharing in the joy
+              of this very special chapter of our lives.
+            </p>
 
-  </div>
+          </div>
 
-</section>
+        </section>
 
         {/* ===================================================
             FOOTER
@@ -2016,6 +2035,116 @@ useEffect(() => {
           text-transform: uppercase;
 
           color: #4f5748;
+        }
+        /* =====================================================
+           ELEGANT GUEST NOTE
+        ====================================================== */
+
+        .gift-note-section {
+          width: 100%;
+        }
+
+        .gift-note-label,
+        .final-message-label {
+          margin: 0;
+
+          font-family: Arial, Helvetica, sans-serif;
+          font-size: 10px;
+          line-height: 1.5;
+          font-weight: 500;
+          letter-spacing: 3.5px;
+          text-transform: uppercase;
+
+          color: #9a896b;
+        }
+
+        .gift-note-title {
+          margin: 0;
+
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 22px;
+          line-height: 1.45;
+          font-weight: 400;
+          letter-spacing: 0.2px;
+
+          color: #65745a;
+        }
+
+        .gift-note-divider {
+          width: 34px;
+          height: 1px;
+          background: #b9a88c;
+        }
+
+        .gift-note-text {
+          margin: 0 auto;
+
+          font-family: Arial, Helvetica, sans-serif;
+          font-size: 12px;
+          line-height: 1.9;
+          font-weight: 400;
+          letter-spacing: 0.15px;
+
+          color: #5f6959;
+        }
+
+        /* =====================================================
+           ELEGANT FINAL MESSAGE
+        ====================================================== */
+
+        .final-message-section {
+          background: #f8f5ef;
+          border-top: 1px solid #e1d8ca;
+        }
+
+        .final-message-inner {
+          position: relative;
+        }
+
+        .final-message-ornament {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          width: 100%;
+        }
+
+        .final-message-ornament span {
+          display: block;
+          width: 38px;
+          height: 1px;
+          background: #c4b59d;
+        }
+
+        .final-message-ornament b {
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 10px;
+          font-weight: 400;
+          color: #b9a88c;
+        }
+
+        .final-message-title {
+          margin: 0 auto;
+
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: clamp(34px, 4.2vw, 58px);
+          line-height: 1.13;
+          font-weight: 400;
+          letter-spacing: -0.5px;
+
+          color: #65745a;
+        }
+
+        .final-message-text {
+          margin: 0 auto;
+
+          font-family: Arial, Helvetica, sans-serif;
+          font-size: 13px;
+          line-height: 2;
+          font-weight: 400;
+          letter-spacing: 0.15px;
+
+          color: #5f6959;
         }
 
         /* =====================================================
