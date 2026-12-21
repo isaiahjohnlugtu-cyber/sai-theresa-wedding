@@ -333,7 +333,7 @@ export default function Home() {
           <div className="guest-letter">
             <p className="eyebrow">Especially for you</p>
             <div className="guest-letter-rule">✦</div>
-            <p className="guest-dear">Dear</p>
+            <p className="guest-dear">To</p>
             <h2>Our Dear Guest</h2>
             <div className="ornament-rule"><i />♡<i /></div>
             <p className="guest-message">
@@ -750,6 +750,7 @@ export default function Home() {
     opacity .4s ease,
     visibility 0s;
 }
+
         .intro-monogram {
           width: 49px;
           height: 49px;
